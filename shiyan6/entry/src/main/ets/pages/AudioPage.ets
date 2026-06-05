@@ -1,6 +1,7 @@
 import router from '@ohos.router';
 import media from '@ohos.multimedia.media';
 import common from '@ohos.app.ability.common';
+import resourceManager from '@ohos.resourceManager';
 
 @Entry
 @Component
@@ -11,12 +12,25 @@ struct AudioPage {
   @State statusText: string = '准备中...';
   private avPlayer: media.AVPlayer | null = null;
   private context = getContext(this) as common.UIAbilityContext;
+  private playerState: string = 'idle';
 
   async aboutToAppear() {
+    await this.initPlayer();
+  }
+
+  async initPlayer() {
     try {
       this.avPlayer = await media.createAVPlayer();
       this.setupPlayerListeners();
-      const fd = await this.context.resourceManager.getRawFd('test01.mp3');
+
+      // 优先用 getRawFileDescriptor（API9+），兜底用 getRawFd
+      let fd: resourceManager.RawFileDescriptor;
+      try {
+        fd = await this.context.resourceManager.getRawFileDescriptor('test01.mp3');
+      } catch {
+        fd = await this.context.resourceManager.getRawFd('test01.mp3');
+      }
+
       this.avPlayer.fdSrc = {
         fd: fd.fd,
         offset: fd.offset,
@@ -29,16 +43,22 @@ struct AudioPage {
   }
 
   setupPlayerListeners() {
-    if (!this.avPlayer) return;
+    if (!this.avPlayer) {
+      return;
+    }
     this.avPlayer.on('stateChange', (state: string) => {
+      this.playerState = state;
       switch (state) {
+        case 'idle':
+          this.statusText = '空闲';
+          break;
         case 'initialized':
-          this.avPlayer?.prepare();
           this.statusText = '加载中...';
+          this.avPlayer?.prepare();
           break;
         case 'prepared':
           this.durationSec = Math.floor((this.avPlayer?.duration ?? 0) / 1000);
-          this.statusText = '就绪';
+          this.statusText = '就绪，可以播放';
           break;
         case 'playing':
           this.isPlaying = true;
@@ -69,19 +89,54 @@ struct AudioPage {
       this.currentTimeSec = Math.floor(time / 1000);
     });
     this.avPlayer.on('error', (err) => {
-      this.statusText = `错误: ${err.message}`;
+      this.statusText = `错误: ${err.code} ${err.message}`;
       console.error('AudioPage: AVPlayer错误 ' + JSON.stringify(err));
     });
   }
 
   aboutToDisappear() {
     this.avPlayer?.release();
+    this.avPlayer = null;
   }
 
   formatTime(sec: number): string {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  }
+
+  async onClickPlay() {
+    if (!this.avPlayer) {
+      return;
+    }
+    try {
+      if (this.playerState === 'completed' || this.playerState === 'stopped') {
+        // 重置后重新播放
+        await this.avPlayer.reset();
+        await this.initPlayer();
+        await this.avPlayer.play();
+      } else {
+        await this.avPlayer.play();
+      }
+    } catch (err) {
+      console.error('AudioPage: 播放失败 ' + JSON.stringify(err));
+    }
+  }
+
+  async onClickPause() {
+    try {
+      await this.avPlayer?.pause();
+    } catch (err) {
+      console.error('AudioPage: 暂停失败 ' + JSON.stringify(err));
+    }
+  }
+
+  async onClickStop() {
+    try {
+      await this.avPlayer?.stop();
+    } catch (err) {
+      console.error('AudioPage: 停止失败 ' + JSON.stringify(err));
+    }
   }
 
   build() {
@@ -94,6 +149,7 @@ struct AudioPage {
           .fontColor($r('app.color.button_text'))
           .borderRadius(8)
           .onClick(() => {
+            this.avPlayer?.stop();
             router.back();
           })
         Text($r('app.string.audio_page_title'))
@@ -115,11 +171,10 @@ struct AudioPage {
           .fontSize($r('app.float.subtitle_font_size'))
           .fontColor($r('app.color.subtitle_color'))
       }
-      .width('100%')
+      .width('90%')
       .padding({ top: 20, bottom: 20 })
       .backgroundColor($r('app.color.card_bg'))
       .borderRadius(12)
-      .margin({ left: 16, right: 16 })
 
       // 时间显示
       Row() {
@@ -145,7 +200,7 @@ struct AudioPage {
         .trackColor($r('app.color.button_bg'))
         .selectedColor($r('app.color.button_active'))
         .onChange((value: number) => {
-          if (this.avPlayer && this.durationSec > 0) {
+          if (this.avPlayer && this.durationSec > 0 && this.playerState === 'playing') {
             this.avPlayer.seek(value * 1000, media.SeekMode.SEEK_PREV_SYNC);
           }
         })
@@ -163,12 +218,8 @@ struct AudioPage {
           .fontColor(Color.White)
           .borderRadius(8)
           .width(90)
-          .onClick(async () => {
-            try {
-              await this.avPlayer?.play();
-            } catch (err) {
-              console.error('AudioPage: 播放失败 ' + JSON.stringify(err));
-            }
+          .onClick(() => {
+            this.onClickPlay();
           })
         Button($r('app.string.pause_btn'))
           .fontSize($r('app.float.btn_font_size'))
@@ -176,12 +227,8 @@ struct AudioPage {
           .fontColor(Color.White)
           .borderRadius(8)
           .width(90)
-          .onClick(async () => {
-            try {
-              await this.avPlayer?.pause();
-            } catch (err) {
-              console.error('AudioPage: 暂停失败 ' + JSON.stringify(err));
-            }
+          .onClick(() => {
+            this.onClickPause();
           })
         Button($r('app.string.stop_btn'))
           .fontSize($r('app.float.btn_font_size'))
@@ -189,12 +236,8 @@ struct AudioPage {
           .fontColor(Color.White)
           .borderRadius(8)
           .width(90)
-          .onClick(async () => {
-            try {
-              await this.avPlayer?.stop();
-            } catch (err) {
-              console.error('AudioPage: 停止失败 ' + JSON.stringify(err));
-            }
+          .onClick(() => {
+            this.onClickStop();
           })
       }
       .justifyContent(FlexAlign.Center)

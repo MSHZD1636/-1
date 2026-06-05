@@ -18,6 +18,8 @@ struct VideoPage {
           .fontColor($r('app.color.button_text'))
           .borderRadius(8)
           .onClick(() => {
+            this.controller1.stop();
+            this.controller2.stop();
             router.back();
           })
         Text($r('app.string.video_page_title'))
@@ -36,54 +38,55 @@ struct VideoPage {
         .fontSize($r('app.float.subtitle_font_size'))
         .fontColor($r('app.color.subtitle_color'))
 
-      // 视频播放器
-      if (this.currentIndex === 0) {
-        Video({
-          src: $rawfile('demo01.mp4'),
-          controller: this.controller1
+      // 视频1 —— 始终挂载，用 Visibility 控制显示
+      Video({
+        src: $rawfile('demo01.mp4'),
+        controller: this.controller1
+      })
+        .width('100%')
+        .height(260)
+        .controls(true)
+        .autoPlay(false)
+        .objectFit(ImageFit.Contain)
+        .backgroundColor(Color.Black)
+        .visibility(this.currentIndex === 0 ? Visibility.Visible : Visibility.None)
+        .onStart(() => {
+          this.isPlaying = true;
         })
-          .width('100%')
-          .height(260)
-          .controls(true)
-          .autoPlay(false)
-          .objectFit(ImageFit.Contain)
-          .backgroundColor(Color.Black)
-          .onStart(() => {
-            this.isPlaying = true;
-          })
-          .onPause(() => {
-            this.isPlaying = false;
-          })
-          .onFinish(() => {
-            this.isPlaying = false;
-          })
-          .onError(() => {
-            console.error('VideoPage: 视频1播放错误');
-          })
-      } else {
-        Video({
-          src: $rawfile('demo02.mp4'),
-          controller: this.controller2
+        .onPause(() => {
+          this.isPlaying = false;
         })
-          .width('100%')
-          .height(260)
-          .controls(true)
-          .autoPlay(false)
-          .objectFit(ImageFit.Contain)
-          .backgroundColor(Color.Black)
-          .onStart(() => {
-            this.isPlaying = true;
-          })
-          .onPause(() => {
-            this.isPlaying = false;
-          })
-          .onFinish(() => {
-            this.isPlaying = false;
-          })
-          .onError(() => {
-            console.error('VideoPage: 视频2播放错误');
-          })
-      }
+        .onFinish(() => {
+          this.isPlaying = false;
+        })
+        .onError(() => {
+          console.error('VideoPage: 视频1播放错误');
+        })
+
+      // 视频2 —— 始终挂载，用 Visibility 控制显示
+      Video({
+        src: $rawfile('demo02.mp4'),
+        controller: this.controller2
+      })
+        .width('100%')
+        .height(260)
+        .controls(true)
+        .autoPlay(false)
+        .objectFit(ImageFit.Contain)
+        .backgroundColor(Color.Black)
+        .visibility(this.currentIndex === 1 ? Visibility.Visible : Visibility.None)
+        .onStart(() => {
+          this.isPlaying = true;
+        })
+        .onPause(() => {
+          this.isPlaying = false;
+        })
+        .onFinish(() => {
+          this.isPlaying = false;
+        })
+        .onError(() => {
+          console.error('VideoPage: 视频2播放错误');
+        })
 
       // 视频切换按钮
       Row({ space: 16 }) {
@@ -96,7 +99,7 @@ struct VideoPage {
           .width(120)
           .onClick(() => {
             if (this.currentIndex !== 0) {
-              this.controller2.stop();
+              this.controller2.pause();
               this.currentIndex = 0;
               this.isPlaying = false;
             }
@@ -110,7 +113,7 @@ struct VideoPage {
           .width(120)
           .onClick(() => {
             if (this.currentIndex !== 1) {
-              this.controller1.stop();
+              this.controller1.pause();
               this.currentIndex = 1;
               this.isPlaying = false;
             }
